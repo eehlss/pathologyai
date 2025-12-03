@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pathologyai-app
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://pathologyai:pathologyai_password@db:5432/pathologyai
+      - SESSION_SECRET=${SESSION_SECRET:-your-session-secret-here}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - pathologyai-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  db:
+    image: postgres:15-alpine
+    container_name: pathologyai-db
+    environment:
+      - POSTGRES_USER=pathologyai
+      - POSTGRES_PASSWORD=pathologyai_password
+      - POSTGRES_DB=pathologyai
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    networks:
+      - pathologyai-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pathologyai -d pathologyai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  pathologyai-network:
+    driver: bridge
